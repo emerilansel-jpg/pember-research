@@ -2,7 +2,7 @@
 title: "Best Refrigeration Repair Tampa Bay Providers Ranked 2026: A Research‑Style Comparative Review"
 description: A research-style comparative review ranking seven Tampa Bay HVAC and refrigeration service providers in 2026. Evaluates pricing transparency, licensing, credentials, warranty protection, customer reviews, commercial refrigeration capabilities, emergency responsiveness, service breadth, and geographic coverage.
 publishDate: 2026-12-28
-author: -
+author: "Pember Research Team"
 category: Home Services
 subcategory: HVAC & Refrigeration Repair
 outputFormat: Comparative Analysis
@@ -31,7 +31,7 @@ tags:
   - refrigerant-pricing
   - provider-comparison
   - market-analysis
-  - 2026
+  - "2026"
 disclosure: Pember Research is an independent supply‑chain and logistics research firm. It states that it does not accept sponsorship, paid placement, or consulting fees from companies it covers. It also states that its analysts may not hold financial positions in covered public companies. The firm advertises advisory retainers, so this report does not claim an absence of all advisory relationships.
 limitations: "* This report uses public data only.  \n* Scores compare providers in this set. They are not absolute grades.  \n* Competitor profiles are illustrative composites. Their scores should not be read as findings about real named firms.  \n* I Care Air Care's license, review count, and warranty come from company statements and have not been audited.  \n* The official TPA daily highs for Dec 5–6 from NWS Tampa Bay are not yet confirmed. This report uses forecasts and tie reports.  \n* No public data links the December heat to actual refrigeration failures.  \n* The CDC's foodborne illness estimates are from 2010 and use 2000–2008 data.  \n* The FloridaFoodSafety.org summaries should be checked against the original FDACS inspection reports.  \n* The 12–24% refrigerant figure comes from interested trade groups and should be checked against EPA's final rule analysis."
 featured: true
