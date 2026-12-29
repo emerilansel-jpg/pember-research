@@ -116,6 +116,7 @@
         <div id="all-posts" class="panel">
           <h2>All Posts</h2>
           <button class="btn btn-secondary btn-sm" onclick="loadPosts()">Refresh</button>
+          <p id="posts-notice" class="error" style="display:none;"></p>
           <ul id="post-list" class="post-list"></ul>
         </div>
 
@@ -170,6 +171,30 @@
       location.reload();
     }
 
+    function handleUnauthorized(message) {
+      token = null;
+      localStorage.removeItem('admin_token');
+      document.getElementById('app').style.display = 'none';
+      document.getElementById('login-screen').style.display = 'flex';
+      const err = document.getElementById('login-error');
+      err.textContent = message || 'Session expired. Please sign in again.';
+      err.style.display = 'block';
+    }
+
+    async function readJsonSafe(res) {
+      const text = await res.text();
+      if (!text) return {};
+      try { return JSON.parse(text); } catch { return { error: text }; }
+    }
+
+    function showListMessage(list, text, isError = false) {
+      list.innerHTML = '';
+      const li = document.createElement('li');
+      li.textContent = text;
+      if (isError) li.style.color = '#B91C1C';
+      list.appendChild(li);
+    }
+
     function showPanel(id, btn) {
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.sidebar button').forEach(b => b.classList.remove('active'));
@@ -179,33 +204,120 @@
     }
 
     function initEditor() {
+      if (easyMDE) return;
       easyMDE = new EasyMDE({ element: document.getElementById('post-body'), spellcheck: false, status: false });
       document.getElementById('post-date').value = new Date().toISOString().split('T')[0];
     }
 
+    function setPostsNotice(text) {
+      const notice = document.getElementById('posts-notice');
+      if (!text) {
+        notice.style.display = 'none';
+        notice.textContent = '';
+        return;
+      }
+      notice.textContent = text;
+      notice.style.display = 'block';
+    }
+
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function renderPostList(list, mdFiles, readOnly = false) {
+      if (!mdFiles.length) {
+        showListMessage(list, 'No posts found in src/content/research/.');
+        return;
+      }
+      list.innerHTML = '';
+      mdFiles.forEach(f => {
+        const fileName = f.path.split('/').pop();
+        const slug = fileName.replace(/\.md$/, '');
+        const li = document.createElement('li');
+
+        const info = document.createElement('div');
+        const link = document.createElement('a');
+        link.href = `https://github.com/${REPO}/blob/${BRANCH}/${f.path}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = fileName;
+        info.appendChild(link);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        const liveLink = document.createElement('a');
+        liveLink.href = `/research/${slug}/`;
+        liveLink.target = '_blank';
+        liveLink.rel = 'noopener noreferrer';
+        liveLink.className = 'btn btn-secondary btn-sm';
+        liveLink.style.color = '#fff';
+        liveLink.textContent = 'View';
+        actions.appendChild(liveLink);
+
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-danger btn-sm';
+        btn.textContent = 'Delete';
+        if (readOnly) {
+          btn.disabled = true;
+          btn.style.opacity = '0.5';
+          btn.style.cursor = 'not-allowed';
+          btn.title = 'Unavailable while CMS API is failing';
+        } else {
+          btn.addEventListener('click', () => deletePost(f.path, f.sha));
+        }
+        actions.appendChild(btn);
+
+        li.appendChild(info);
+        li.appendChild(actions);
+        list.appendChild(li);
+      });
+    }
+
+    async function loadPostsFromGitHubFallback() {
+      const ghUrl = `https://api.github.com/repos/${REPO}/contents/src/content/research?ref=${encodeURIComponent(BRANCH)}`;
+      const res = await fetch(ghUrl, { headers: { 'Accept': 'application/vnd.github+json' } });
+      if (!res.ok) return null;
+      const items = await res.json();
+      if (!Array.isArray(items)) return null;
+      return items
+        .filter(f => f && typeof f.path === 'string' && f.path.endsWith('.md'))
+        .map(f => ({ path: f.path, sha: f.sha }));
+    }
+
     async function publishPost() {
-      const slug = document.getElementById('post-slug').value;
+      const title = document.getElementById('post-title').value.trim();
+      const slug = document.getElementById('post-slug').value.trim();
+      const description = document.getElementById('post-description').value.trim();
+      const rawAuthor = document.getElementById('post-author').value.trim();
+      const author = (!rawAuthor || rawAuthor === '-') ? 'Pember Research Team' : rawAuthor;
+      const category = document.getElementById('post-category').value.trim() || 'General';
+      const date = document.getElementById('post-date').value.trim() || new Date().toISOString().split('T')[0];
+      if (!title) return alert('Title is required');
       if (!slug) return alert('Slug is required');
+      if (!description) return alert('Description is required');
       const status = document.getElementById('publish-status');
       status.textContent = 'Publishing...';
 
       const tags = document.getElementById('post-tags').value.split(',').map(t => t.trim()).filter(Boolean);
       const frontmatter = [
         '---',
-        `title: "${document.getElementById('post-title').value}"`,
-        `date: ${document.getElementById('post-date').value}`,
-        `author: "${document.getElementById('post-author').value}"`,
-        `category: "${document.getElementById('post-category').value}"`,
+        `title: ${JSON.stringify(title)}`,
+        `date: ${date}`,
+        `author: ${JSON.stringify(author)}`,
+        `category: ${JSON.stringify(category)}`,
         'tags:',
-        ...tags.map(t => `  - "${t}"`),
-        `description: "${document.getElementById('post-description').value}"`,
+        ...tags.map(t => `  - ${JSON.stringify(String(t))}`),
+        `description: ${JSON.stringify(description)}`,
       ];
-      const image = document.getElementById('post-image').value;
-      if (image) frontmatter.push(`featured_image: "${image}"`);
+      const image = document.getElementById('post-image').value.trim();
+      if (image) frontmatter.push(`featured_image: ${JSON.stringify(image)}`);
       frontmatter.push('---');
 
       const content = frontmatter.join('\n') + '\n\n' + easyMDE.value();
-      const encoded = btoa(unescape(encodeURIComponent(content)));
+      const encoded = utf8ToBase64(content);
 
       try {
         const res = await fetch(API + '/api/cms/publish', {
@@ -213,31 +325,59 @@
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
           body: JSON.stringify({ repo: REPO, branch: BRANCH, path: `src/content/research/${slug}.md`, content: encoded, message: `Add article: ${slug}` }),
         });
-        const data = await res.json();
-        if (data.success) { status.innerHTML = '<span class="success">Published! <a href="https://github.com/' + REPO + '/actions" target="_blank">View build →</a></span>'; }
-        else { status.innerHTML = '<span class="error">' + (data.error || 'Failed') + '</span>'; }
+        const data = await readJsonSafe(res);
+        if (res.status === 401) {
+          handleUnauthorized('Session expired. Please sign in again before publishing.');
+          return;
+        }
+        if (res.ok && data.success) { status.innerHTML = '<span class="success">Published! <a href="https://github.com/' + REPO + '/actions" target="_blank">View build →</a></span>'; }
+        else {
+          status.textContent = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'error';
+          errSpan.textContent = data.error || data.message || `Publish failed (HTTP ${res.status})`;
+          status.appendChild(errSpan);
+        }
       } catch { status.innerHTML = '<span class="error">Network error</span>'; }
     }
 
     async function loadPosts() {
       const list = document.getElementById('post-list');
-      list.innerHTML = '<li>Loading...</li>';
+      setPostsNotice('');
+      showListMessage(list, 'Loading...');
+      let workerError = '';
       try {
-        const res = await fetch(API + '/api/cms/posts?repo=' + REPO + '&branch=' + BRANCH, {
+        const url = `${API}/api/cms/posts?repo=${encodeURIComponent(REPO)}&branch=${encodeURIComponent(BRANCH)}`;
+        const res = await fetch(url, {
           headers: { 'Authorization': 'Bearer ' + token },
         });
-        const data = await res.json();
-        if (!data.files) { list.innerHTML = '<li>Failed to load</li>'; return; }
-        const mdFiles = data.files.filter(f => f.path.startsWith('src/content/research/') && f.path.endsWith('.md'));
-        list.innerHTML = mdFiles.map(f => `
-          <li>
-            <a href="https://github.com/${REPO}/blob/${BRANCH}/${f.path}" target="_blank">${f.path.split('/').pop()}</a>
-            <div class="actions">
-              <button class="btn btn-danger btn-sm" onclick="deletePost('${f.path}', '${f.sha}')">Delete</button>
-            </div>
-          </li>
-        `).join('');
-      } catch { list.innerHTML = '<li>Network error</li>'; }
+        const data = await readJsonSafe(res);
+        if (res.status === 401) {
+          handleUnauthorized('Session expired or unauthorized. Please sign in again.');
+          return;
+        }
+        const files = Array.isArray(data.files) ? data.files : (Array.isArray(data) ? data : null);
+        if (res.ok && files) {
+          const mdFiles = files.filter(f => f && typeof f.path === 'string' && f.path.startsWith('src/content/research/') && f.path.endsWith('.md'));
+          renderPostList(list, mdFiles, false);
+          return;
+        }
+        const detail = data.error || data.message || 'Unexpected response format';
+        workerError = `CMS API error (HTTP ${res.status}): ${detail}`;
+      } catch (err) {
+        workerError = `CMS API network error: ${err?.message || 'Unable to reach CMS API'}`;
+      }
+
+      try {
+        const fallbackFiles = await loadPostsFromGitHubFallback();
+        if (fallbackFiles) {
+          setPostsNotice(`${workerError}. Showing read-only list from GitHub; Delete/Publish require the CMS Worker API.`);
+          renderPostList(list, fallbackFiles, true);
+          return;
+        }
+      } catch { /* fall through to showing workerError */ }
+
+      showListMessage(list, workerError, true);
     }
 
     async function deletePost(filePath, sha) {
@@ -248,16 +388,32 @@
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
           body: JSON.stringify({ repo: REPO, branch: BRANCH, path: filePath, sha, message: 'Delete ' + filePath }),
         });
-        const data = await res.json();
-        if (data.success) loadPosts();
-        else alert(data.error || 'Delete failed');
+        const data = await readJsonSafe(res);
+        if (res.status === 401) {
+          handleUnauthorized('Session expired. Please sign in again.');
+          return;
+        }
+        if (res.ok && data.success) loadPosts();
+        else alert(data.error || data.message || `Delete failed (HTTP ${res.status})`);
       } catch { alert('Network error'); }
+    }
+
+    async function verifySavedSession() {
+      if (!token) return;
+      try {
+        const url = `${API}/api/cms/posts?repo=${encodeURIComponent(REPO)}&branch=${encodeURIComponent(BRANCH)}`;
+        const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+        if (res.status === 401) {
+          handleUnauthorized('Session expired. Please sign in again.');
+        }
+      } catch { /* keep session usable offline/transient failure */ }
     }
 
     if (token) {
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('app').style.display = 'block';
       initEditor();
+      verifySavedSession();
     }
   </script>
 </body>
