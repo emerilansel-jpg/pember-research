@@ -6,9 +6,9 @@ const research = defineCollection({
   schema: z.object({
     title: z.string(),
     date: z.coerce.date(),
-    author: z.string(),
+    author: z.string().trim().min(1).default('Pember Research Team'),
     category: z.string(),
-    tags: z.array(z.string()),
+    tags: z.array(z.union([z.string(), z.number()]).transform((v) => String(v).trim())).default([]),
     description: z.string(),
     featured_image: z.string().optional(),
   }),
